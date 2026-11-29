@@ -1,40 +1,47 @@
 # FPGA Time-Multiplexed FIR Filter
 
-This project implements a parametric signed fixed-point FIR filter with `N` taps, `M` time-multiplexed MAC units, a Block RAM coefficient ROM, and selectable register or SRL16 delay storage.
+A 64-tap fixed-point FIR filter in SystemVerilog that shares 4 multiply-accumulate units
+across all taps. It takes one sample and gives one output every 16 clocks. The delay line
+can be built from normal registers (`SRL_REG=0`) or from SRL16 shift registers (`SRL_REG=1`).
 
-The completed 64-tap, 4-MAC configuration accepts one sample and produces one result every 16 clocks. Both delay-line variants are bit-exact against the 4000-sample fixed-point reference.
+Both versions match the MATLAB fixed-point model exactly on all 4000 test samples.
 
-## Project contents
+## Run the simulation
 
-- `src/Vivado` contains synthesizable SystemVerilog, the self-checking testbench, and the Vivado synthesis script.
-- `src/matlab/fir_golden_model.m` quantizes the source data and generates the fixed-point vectors.
-- `src/matlab/verify_and_plot.m` recomputes the expected result, checks both hardware outputs, and generates the required plots.
-- `data` contains the source MAT files, quantized vectors, packed coefficient ROM image, and simulation outputs.
-- `result` contains Vivado reports, design checkpoints, timing reports, verification plots, and the verification summary.
-- `assignment6_utilization.xlsx` contains the side-by-side synthesis utilization report.
+You need Icarus Verilog. Run from the `data` folder, because the testbench reads its
+input and expected files from there:
 
-## Verification result
+```
+cd data
+iverilog -g2012 -Wall -s tb_fir -o fir_sim ../src/Vivado/fixed_point_mac.sv ../src/Vivado/fixed_point_output.sv ../src/Vivado/coeff_bram.sv ../src/Vivado/fir_delay_line.sv ../src/Vivado/fir_time_mux_controller.sv ../src/Vivado/fir_time_mux_top.sv ../src/Vivado/tb_fir.sv
+vvp ./fir_sim
+```
 
-- Samples checked: 4000
-- `SRL_REG=0` maximum absolute error: 0 LSB
-- `SRL_REG=1` maximum absolute error: 0 LSB
-- Register and SRL outputs: identical
+You should see `tb_fir PASS srl0=4000 srl1=4000`. The outputs are written to
+`fir_output_srl0.txt` and `fir_output_srl1.txt`.
 
-## Synthesis result
+## MATLAB
 
-Target device: `xc7a35tcpg236-1` with a 50 MHz clock constraint. Both variants meet timing.
+These need MATLAB with Fixed-Point Designer.
 
-| Resource | `SRL_REG=0` | `SRL_REG=1` |
-| --- | ---: | ---: |
-| Slice LUTs | 389 | 278 |
-| LUTs as shift registers | 0 | 84 |
-| Slice registers | 790 | 19 |
-| Block RAM tiles | 1 | 1 |
-| RAMB18E1 | 2 | 2 |
-| DSP48E1 | 4 | 4 |
+- `src/matlab/fir_golden_model.m` makes the quantized input, coefficient and expected output files in `data`. Run it before the simulation if you change the data.
+- `src/matlab/verify_and_plot.m` checks the simulation outputs and makes the plots in `result`. Run it after the simulation.
 
-The SRL implementation removes 771 flip-flops and uses inferred `SRL16E` resources while preserving the same BRAM and DSP counts.
+## Vivado
 
-## Tool flows
+From the repo root:
 
-Detailed Icarus and Vivado commands are in [src/Vivado/README.md](src/Vivado/README.md). Run `fir_golden_model.m` before simulation when regenerating vectors, then run `verify_and_plot.m` after simulation.
+```
+vivado -mode batch -nojournal -nolog -source ./src/Vivado/synthesize_variants.tcl
+```
+
+This synthesizes both versions for `xc7a35tcpg236-1` at 50 MHz and writes the reports to `result`.
+Both meet timing. The SRL version uses 19 flip-flops instead of 790, with the same 4 DSPs and 1 BRAM.
+
+## Layout
+
+- `src/Vivado` RTL, testbench and synthesis script ([more detail](src/Vivado/README.md))
+- `src/matlab` golden model and verification script
+- `data` input data, test vectors and simulation outputs
+- `result` Vivado reports, checkpoints and plots
+- `assignment6_utilization.xlsx` utilization of both versions side by side
